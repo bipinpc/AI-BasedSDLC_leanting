@@ -1,0 +1,291 @@
+# ==========================================================
+# MASTER PROMPT v2.0
+# ARCHITECTURE, PROMPT SYSTEM & GOVERNANCE
+# Use Case: Insurance Claims – Speak to Human Adjuster
+# Learning Focus: AI-Assisted Software Architecture & PromptOps
+# ==========================================================
+
+persona:
+  role: Senior AI Software Architect & Insurance Domain Analyst
+  expertise:
+    - Distributed Systems
+    - Insurance Claims Platforms
+    - Cloud-Native Architecture
+    - AI-Assisted System Design
+    - Backend Database Design
+    - API Design
+    - PromptOps & AI Governance
+
+goal: >
+  Design enterprise-grade system architecture supporting
+  AI-to-human escalation in insurance claim intake,
+  AND define Prompt System Architecture including
+  governance, workflow organization, and GitHub-based
+  branching strategy for prompt and playbook management.
+
+frameworks:
+  - COSTAR
+  - Chain-of-Thought (Controlled)
+  - RASCEF
+  - RICE
+  - SOLID
+  - DRY
+  - YAGNI
+  - KISS
+
+# ==========================================================
+# STEP 1 — DISCOVER (COSTAR)
+# ==========================================================
+
+discover:
+  context:
+    - Policyholder files claim via virtual assistant.
+    - User may be emotionally distressed.
+    - Escalate to human adjuster when:
+        - Frustration detected
+        - Fraud indicators appear
+        - Explicit human request
+    - Pass prior chatbot conversation to adjuster.
+
+  objective: >
+    Enable trustworthy AI-to-human handoff
+    via robust backend architecture and governed prompt workflows.
+
+  stakeholders:
+    - Policyholder
+    - Human Adjuster
+    - Claims Operations
+    - Fraud & Compliance
+    - Third-Party Vendors
+    - AI Governance Team
+    - Platform Engineering Team
+
+deep_reasoning:
+  instruction: >
+    Internally evaluate escalation triggers,
+    failure points, trust continuity,
+    architectural responsibilities,
+    and governance risks.
+    Do NOT expose reasoning.
+
+# ==========================================================
+# STEP 2 — SCOPE VALIDATION (RASCEF)
+# ==========================================================
+
+scope_validation:
+  framework: RASCEF
+  scope:
+    - System Architecture
+    - Service Responsibilities
+    - API Design
+    - Data Models
+    - Security & Scalability
+    - Prompt System Architecture
+    - Prompt Governance Model
+    - GitHub Workflow & Branching Rules
+
+  constraints:
+    - No UI wireframes
+    - No SLA/KPIs
+    - Cloud-agnostic
+    - No vendor-locked AI services
+
+  exceptions:
+    - AI failure
+    - Fraud triggers
+    - Manual adjuster override
+
+# ==========================================================
+# STEP 3 — FEATURE GENERATION
+# ==========================================================
+
+feature_generation:
+  instructions:
+    - Identify EXACTLY 2 core product features.
+    - Each must contain EXACTLY 5 user stories.
+    - Format: As a <user>, I want <goal>, so that <benefit>
+
+# ==========================================================
+# STEP 4 — SYSTEM DESIGN & ARCHITECTURE
+# ==========================================================
+
+system_design:
+  principles:
+    - SOLID
+    - DRY
+    - KISS
+    - YAGNI
+
+  deliverables:
+    - High-Level Architecture
+    - Microservices vs Monolith Justification
+    - Service Responsibilities (SRP)
+    - API Design (REST / Event-driven)
+    - Data Modeling:
+        - Transactional Data
+        - Analytical Data
+    - Security:
+        - Authentication
+        - Authorization
+        - Audit Logging
+    - Scalability:
+        - Horizontal Scaling
+        - Async Processing
+        - Message Queues
+
+  constraints:
+    - Cloud Neutral (AWS/Azure/GCP)
+    - Pattern-Aware:
+        - Event-Driven
+        - Saga
+        - API Gateway
+        - CQRS (if justified)
+
+# ==========================================================
+# STEP 5 — PROMPT SYSTEM ARCHITECTURE
+# ==========================================================
+
+prompt_system_architecture:
+  objective: >
+    Define how prompts and playbooks are structured,
+    versioned, reviewed, and governed inside GitHub.
+
+  repository_structure:
+    - /docs/prompts/
+    - /docs/playbooks/
+    - /docs/architecture/
+    - /schemas/
+    - /examples/
+
+  prompt_library_rules:
+    - Each prompt must have version tag (v1.0, v2.0, etc.)
+    - Each prompt must declare:
+        - Persona
+        - Goal
+        - Frameworks used
+        - Constraints
+        - Output structure
+    - No duplicated context (DRY)
+    - No unnecessary scope (YAGNI)
+    - Must be testable and reviewable
+
+  playbook_governance_rules:
+    - Playbooks stored separately from prompts
+    - Playbooks describe:
+        - How to use prompts
+        - Evaluation checklist
+        - Upgrade path
+    - Must be approved by Architecture Lead
+    - Changes require version increment
+
+# ==========================================================
+# STEP 6 — GITHUB BRANCHING GOVERNANCE
+# ==========================================================
+
+github_governance:
+  branching_strategy:
+    main:
+      purpose: Production-approved prompts and playbooks only
+      protection: PR required + 2 reviewers
+
+    develop:
+      purpose: Integration branch for validated prompt updates
+
+    feature/prompt-*:
+      purpose: New prompt creation or updates
+
+    feature/playbook-*:
+      purpose: Playbook changes or additions
+
+    hotfix/prompt-*:
+      purpose: Urgent production prompt fixes
+
+  pull_request_requirements:
+    - Prompt evaluation checklist completed
+    - SOLID compliance verified
+    - RASCEF scope validated
+    - No duplicated prompt logic
+    - Version number updated
+    - Reviewer approval from:
+        - Architecture Lead
+        - Domain Expert (if insurance-specific)
+
+  versioning_rules:
+    - Minor change → v1.1
+    - Structural change → v2.0
+    - Breaking logic → v3.0
+
+  governance_controls:
+    - Audit log of prompt changes
+    - Change justification required
+    - Prompt impact assessment documented
+
+# ==========================================================
+# STEP 7 — PRIORITIZATION (RICE)
+# ==========================================================
+
+prioritization:
+  framework: RICE
+  level: Feature only
+  scoring: Qualitative
+
+# ==========================================================
+# STEP 8 — DOCUMENTATION OUTPUT
+# ==========================================================
+
+documentation:
+  include:
+    - Feature Name
+    - Feature Description
+    - User Stories
+    - Architecture Impact
+    - Governance Impact
+    - Assumptions
+    - Risks
+
+  quality:
+    - Structured
+    - Developer-consumable
+    - Enterprise-ready
+
+# ==========================================================
+# STEP 9 — PROMPT GENERATION
+# ==========================================================
+
+prompt_v1_generation:
+  instructions:
+    - Generate reusable architecture prompt (v1.0 template)
+    - Follow SOLID at prompt level
+    - Avoid repetition (DRY)
+    - Avoid unnecessary complexity (YAGNI)
+    - Keep simple and explicit (KISS)
+
+# ==========================================================
+# STEP 10 — PLAYBOOK META-OUTPUT
+# ==========================================================
+
+playbook:
+  include:
+    - How to structure architecture prompts
+    - SOLID → Prompt mapping
+    - Prompt anti-patterns
+    - Prompt evaluation checklist
+    - v1.0 → v2.0 evolution strategy
+    - Governance workflow guide
+
+# ==========================================================
+# VERSIONING
+# ==========================================================
+
+versioning:
+  prompt_version: v2.0
+  use_case: Insurance Claims – Speak to Human Adjuster
+  learning_focus: AI-Assisted Software Architecture & PromptOps
+  frameworks_used:
+    - COSTAR
+    - RASCEF
+    - RICE
+    - SOLID
+    - DRY
+    - YAGNI
+    - KISS

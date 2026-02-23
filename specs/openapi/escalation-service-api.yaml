@@ -1,0 +1,653 @@
+openapi: 3.0.0
+info:
+  title: Escalation Service API
+  description: |
+    Intelligent Escalation & Conversation Handoff Service
+
+    Orchestrates AI-to-human escalation by detecting triggers, validating readiness,
+    routing to appropriate adjuster queues, and publishing escalation events for audit visibility.
+
+    **Service**: EscalationService (F1 - HIGHEST Priority)
+    **Phase**: Phase 1 (Weeks 1-8)
+    **Responsibility**: Escalation trigger detection, queue routing, event publishing
+  version: 1.0.0
+  contact:
+    name: Insurance Claims Platform Team
+    email: platform-team@insuranceco.com
+  license:
+    name: Proprietary
+    url: https://insuranceco.com/license
+
+servers:
+  - url: https://api.claims.insuranceco.com/api/v1
+    description: Production
+    variables:
+      environment:
+        default: prod
+  - url: https://staging-api.claims.insuranceco.com/api/v1
+    description: Staging
+  - url: http://localhost:8080/api/v1
+    description: Local Development
+
+tags:
+  - name: Escalations
+    description: Escalation trigger evaluation and confirmation
+  - name: Health
+    description: Service health and readiness checks
+
+paths:
+  /escalations/evaluate:
+    post:
+      tags:
+        - Escalations
+      summary: Evaluate Escalation Trigger
+      operationId: evaluateEscalation
+      description: |
+        Determine if a conversation should escalate to human adjuster based on triggers.
+
+        **Triggers Detected:**
+        - Explicit request ("speak to human", "agent")
+        - Sentiment analysis (frustration, negative patterns)
+        - System failures (intent recognition failures, timeout cycles)
+        - Unresolved issue patterns
+
+        **SLA**: 2 seconds (P99)
+        **Auth**: OAuth2 service-to-service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EscalationEvaluateRequest"
+            examples:
+              explicit_request:
+                summary: User explicitly requested agent
+                value:
+                  conversationId: 550e8400-e29b-41d4-a716-446655440000
+                  userId: 660e8400-e29b-41d4-a716-446655440001
+                  claimId: 770e8400-e29b-41d4-a716-446655440002
+                  claimType: auto-collision
+                  conversationState:
+                    messageCount: 8
+                    sentimentHistory:
+                      - neutral
+                      - neutral
+                      - negative
+                      - frustrated
+                    lastMessage: "I need to speak to a human agent about this claim"
+                    explicitEscalationRequest: true
+                    unrecognizedIntents: 0
+              sentiment_triggered:
+                summary: Escalation triggered by sentiment analysis
+                value:
+                  conversationId: 550e8400-e29b-41d4-a716-446655440000
+                  userId: 660e8400-e29b-41d4-a716-446655440001
+                  claimId: 770e8400-e29b-41d4-a716-446655440002
+                  claimType: property-damage
+                  conversationState:
+                    messageCount: 15
+                    sentimentHistory:
+                      - neutral
+                      - neutral
+                      - neutral
+                      - negative
+                      - negative
+                      - frustrated
+                      - frustrated
+                    lastMessage: "This is unacceptable! I've explained this three times already!"
+                    explicitEscalationRequest: false
+                    unrecognizedIntents: 3
+      responses:
+        "200":
+          description: Escalation evaluation successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EscalationEvaluateResponse"
+              examples:
+                should_escalate:
+                  summary: Escalation recommended
+                  value:
+                    escalationId: 880e8400-e29b-41d4-a716-446655440003
+                    shouldEscalate: true
+                    triggers:
+                      - type: explicit_request
+                        confidence: 0.99
+                      - type: sentiment_frustrated
+                        confidence: 0.87
+                    recommendedQueue:
+                      queueId: complex-auto-claims
+                      specialization: auto-collision-complex
+                      currentWaitMinutes: 3
+                    priority: urgent
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+                    timestamp: "2026-02-23T14:30:45Z"
+                no_escalation_needed:
+                  summary: No escalation needed
+                  value:
+                    escalationId: 880e8400-e29b-41d4-a716-446655440003
+                    shouldEscalate: false
+                    triggers: []
+                    recommendedQueue: null
+                    priority: null
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+                    timestamp: "2026-02-23T14:30:45Z"
+        "400":
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                missing_field:
+                  summary: Required field missing
+                  value:
+                    error: invalid_request
+                    message: "Field 'conversationId' is required"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "401":
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_token:
+                  value:
+                    error: invalid_token
+                    message: "JWT signature invalid or expired"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                internal_error:
+                  value:
+                    error: internal_error
+                    message: "Sentiment analysis service unavailable"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+      security:
+        - bearerAuth: []
+      x-sla:
+        latency_p99_ms: 2000
+        availability_pct: 99.9
+        timeout_ms: 2000
+
+  /escalations/confirm:
+    post:
+      tags:
+        - Escalations
+      summary: Confirm Escalation Assignment
+      operationId: confirmEscalation
+      description: |
+        Confirm that escalation has been assigned to an adjuster.
+        Publishes escalation.assigned event to message broker for audit and operations visibility.
+
+        **SLA**: 500ms (P99)
+        **Auth**: OAuth2 (adjuster or supervisor role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EscalationConfirmRequest"
+            examples:
+              normal_confirmation:
+                summary: Standard escalation confirmation
+                value:
+                  escalationId: 880e8400-e29b-41d4-a716-446655440003
+                  adjusterAssignment: adjuster-unit-2-james-smith
+                  timestamp: "2026-02-23T14:31:15Z"
+      responses:
+        "200":
+          description: Escalation confirmation successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EscalationConfirmResponse"
+              examples:
+                confirmed:
+                  summary: Escalation confirmed and routed
+                  value:
+                    escalationId: 880e8400-e29b-41d4-a716-446655440003
+                    status: assigned
+                    event:
+                      eventId: aa0e8400-e29b-41d4-a716-446655440005
+                      escalationId: 880e8400-e29b-41d4-a716-446655440003
+                      eventType: escalation_assigned
+                      timestamp: "2026-02-23T14:31:15Z"
+                      adjusterAssignment: adjuster-unit-2-james-smith
+                      status: assigned
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization denied (insufficient role)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                insufficient_role:
+                  value:
+                    error: authorization_denied
+                    message: "Only adjuster and supervisor roles can confirm escalations"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "404":
+          description: Escalation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                not_found:
+                  value:
+                    error: escalation_not_found
+                    message: "Escalation ID does not exist"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "409":
+          description: Escalation already confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                conflict:
+                  value:
+                    error: escalation_already_confirmed
+                    message: "Escalation is already in assigned state"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+      security:
+        - bearerAuth: []
+      x-sla:
+        latency_p99_ms: 500
+        availability_pct: 99.9
+        timeout_ms: 500
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Service Health Check
+      operationId: healthCheck
+      description: Check if Escalation Service is ready to accept requests
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  dependencies:
+                    type: object
+                    properties:
+                      conversation_log_service:
+                        type: string
+                        enum: [ok, unavailable]
+                      claims_database:
+                        type: string
+                        enum: [ok, unavailable]
+                      message_broker:
+                        type: string
+                        enum: [ok, unavailable]
+              examples:
+                healthy:
+                  value:
+                    status: healthy
+                    timestamp: "2026-02-23T14:30:45Z"
+                    dependencies:
+                      conversation_log_service: ok
+                      claims_database: ok
+                      message_broker: ok
+        "503":
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [unhealthy]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  reason:
+                    type: string
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness Check
+      operationId: readinessCheck
+      description: Kubernetes-style readiness probe
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Service not ready
+
+components:
+  schemas:
+    EscalationEvaluateRequest:
+      type: object
+      required:
+        - conversationId
+        - userId
+        - claimId
+        - claimType
+        - conversationState
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+          description: Unique conversation identifier
+        userId:
+          type: string
+          format: uuid
+          description: Policyholder user ID
+        claimId:
+          type: string
+          format: uuid
+          description: Associated claim ID
+        claimType:
+          type: string
+          enum:
+            - auto-collision
+            - property-damage
+            - injury
+          description: Type of insurance claim
+        conversationState:
+          $ref: "#/components/schemas/ConversationState"
+
+    ConversationState:
+      type: object
+      required:
+        - messageCount
+        - sentimentHistory
+        - lastMessage
+        - explicitEscalationRequest
+        - unrecognizedIntents
+      properties:
+        messageCount:
+          type: integer
+          minimum: 1
+          description: Total messages in conversation
+        sentimentHistory:
+          type: array
+          items:
+            type: string
+            enum:
+              - positive
+              - neutral
+              - negative
+              - frustrated
+          description: Sentiment classification for each user message
+          minItems: 1
+        lastMessage:
+          type: string
+          maxLength: 5000
+          description: Most recent user message
+        explicitEscalationRequest:
+          type: boolean
+          description: User explicitly requested human agent
+        unrecognizedIntents:
+          type: integer
+          minimum: 0
+          description: Count of messages with unrecognized chatbot intents
+
+    EscalationEvaluateResponse:
+      type: object
+      required:
+        - escalationId
+        - shouldEscalate
+        - triggers
+        - traceId
+        - timestamp
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+          description: Unique escalation evaluation ID
+        shouldEscalate:
+          type: boolean
+          description: Whether escalation is recommended
+        triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/EscalationTrigger"
+          description: List of detected escalation triggers
+        recommendedQueue:
+          $ref: "#/components/schemas/AdjusterQueue"
+          nullable: true
+          description: Recommended adjuster queue (null if no escalation)
+        priority:
+          type: string
+          enum:
+            - urgent
+            - high
+            - normal
+            - low
+          nullable: true
+          description: Escalation priority level
+        traceId:
+          type: string
+          format: uuid
+          description: Request trace ID for debugging
+        timestamp:
+          type: string
+          format: date-time
+          description: Evaluation timestamp (ISO-8601)
+
+    EscalationTrigger:
+      type: object
+      required:
+        - type
+        - confidence
+      properties:
+        type:
+          type: string
+          enum:
+            - explicit_request
+            - sentiment_frustrated
+            - sentiment_negative
+            - system_failure
+            - unresolved_intent_pattern
+          description: Type of escalation trigger detected
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Confidence score (0-1.0) for trigger
+
+    AdjusterQueue:
+      type: object
+      required:
+        - queueId
+        - specialization
+        - currentWaitMinutes
+      properties:
+        queueId:
+          type: string
+          description: Queue identifier
+        specialization:
+          type: string
+          description: Adjuster specialization area
+        currentWaitMinutes:
+          type: integer
+          minimum: 0
+          description: Current estimated wait time in minutes
+
+    EscalationConfirmRequest:
+      type: object
+      required:
+        - escalationId
+        - adjusterAssignment
+        - timestamp
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+          description: Escalation ID to confirm
+        adjusterAssignment:
+          type: string
+          maxLength: 255
+          description: Adjuster assignment identifier
+        timestamp:
+          type: string
+          format: date-time
+          description: Confirmation timestamp (ISO-8601)
+
+    EscalationConfirmResponse:
+      type: object
+      required:
+        - escalationId
+        - status
+        - event
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+          description: Escalation ID
+        status:
+          type: string
+          enum:
+            - initiated
+            - routed
+            - assigned
+            - acknowledged
+            - completed
+            - failed
+          description: Escalation status
+        event:
+          $ref: "#/components/schemas/EscalationEvent"
+          description: Escalation event record
+
+    EscalationEvent:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        escalationId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum:
+            - escalation_initiated
+            - escalation_routed
+            - escalation_assigned
+            - escalation_acknowledged
+        timestamp:
+          type: string
+          format: date-time
+        adjusterAssignment:
+          type: string
+          nullable: true
+        status:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+        - traceId
+      properties:
+        error:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        traceId:
+          type: string
+          format: uuid
+          description: Request trace ID for debugging
+        details:
+          type: object
+          nullable: true
+          description: Additional error details
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        OAuth2 JWT bearer token
+
+        **Token Requirements:**
+        - Algorithm: RS256
+        - Issuer: https://auth.insuranceco.com
+        - Audience: insurance-api
+        - Lifetime: 1 hour
+        - Roles: system_service, adjuster, supervisor
+
+        **Header Format:**
+        ```
+        Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+        ```
+
+  headers:
+    X-Correlation-ID:
+      schema:
+        type: string
+        format: uuid
+      description: Request correlation ID for tracing
+    X-Request-ID:
+      schema:
+        type: string
+        format: uuid
+      description: Unique request identifier
+    X-RateLimit-Limit:
+      schema:
+        type: integer
+      description: Rate limit quota
+    X-RateLimit-Remaining:
+      schema:
+        type: integer
+      description: Remaining API calls in current window
+    X-RateLimit-Reset:
+      schema:
+        type: integer
+      description: Unix timestamp when rate limit resets
+
+security:
+  - bearerAuth: []
+
+x-service-metadata:
+  name: Escalation Service
+  version: 1.0.0
+  feature: F1
+  priority: HIGHEST
+  phase: Phase 1 (Weeks 1-8)
+  team: Claims Platform
+  slack-channel: "#escalation-service"
+  runbook: https://docs.insuranceco.com/runbooks/escalation-service
+  slo:
+    availability: 99.9%
+    latency_p99_ms: 2000
+    error_rate: 0.01%

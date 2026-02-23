@@ -1,0 +1,99 @@
+Generate openAI specification for HandoffService.
+openapi: 3.0.0
+info:
+  title: Handoff Service API
+  version: 1.0.0
+  description: API for managing handoffs in a support system.
+servers:
+  - url: https://api.example.com/v1
+    description: Production server
+  - url: https://staging-api.example.com/v1
+    description: Staging server
+paths:
+  /handoffs:
+    get:
+      summary: Get a list of handoffs
+      description: Retrieve a list of all handoffs in the system.
+      responses:
+        '200':
+          description: A list of handoffs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Handoff'
+    post:
+      summary: Create a new handoff
+      description: Create a new handoff with the provided details.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewHandoff'
+      responses:
+        '201':
+          description: Handoff created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Handoff'
+  /handoffs/{id}:
+    get:
+      summary: Get a handoff by ID
+      description: Retrieve details of a specific handoff by its ID.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':  
+          description: Handoff details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Handoff'
+        '404':
+          description: Handoff not found
+components:
+  schemas:
+    Handoff:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique identifier for the handoff
+        fromAgent:
+          type: string
+          description: The agent who initiated the handoff
+        toAgent:
+          type: string
+          description: The agent who is receiving the handoff
+        status:
+          type: string
+          description: The current status of the handoff (e.g., pending, completed)
+        createdAt:
+          type: string          format: date-time
+          description: The date and time when the handoff was created
+        updatedAt:
+          type: string          format: date-time
+          description: The date and time when the handoff was last updated
+    NewHandoff:           
+      type: object
+      required:
+        - fromAgent
+        - toAgent
+      properties:
+        fromAgent:
+          type: string
+          description: The agent who is initiating the handoff
+        toAgent:
+          type: string
+          description: The agent who will receive the handoff       
+          status:
+            type: string
+            description: The status of the handoff (e.g., pending, completed)
+            

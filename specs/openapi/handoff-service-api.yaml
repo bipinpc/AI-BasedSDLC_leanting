@@ -1,0 +1,956 @@
+openapi: 3.0.0
+info:
+  title: Handoff Service API
+  description: |
+    Adjuster Unified Case Display & Context API
+
+    Provides human adjusters unified, real-time visibility into escalated cases with
+    complete conversation history, pre-extracted claim data, system insights, and
+    escalation metadata. Enables rapid case assessment and decision-making.
+
+    **Service**: HandoffService + AdjusterContextService (F2 - HIGH Priority)
+    **Phase**: Phase 2 (Weeks 9-14)
+    **Depends On**: F1 (Escalation Service)
+    **Responsibility**: Unified case view, data pre-extraction, conversation search, adjuster insights
+  version: 1.0.0
+  contact:
+    name: Insurance Claims Platform Team
+    email: platform-team@insuranceco.com
+  license:
+    name: Proprietary
+    url: https://insuranceco.com/license
+
+servers:
+  - url: https://api.claims.insuranceco.com/api/v1
+    description: Production
+    variables:
+      environment:
+        default: prod
+  - url: https://staging-api.claims.insuranceco.com/api/v1
+    description: Staging
+  - url: http://localhost:8080/api/v1
+    description: Local Development
+
+tags:
+  - name: Cases
+    description: Case context retrieval and management
+  - name: Search
+    description: Conversation search and transcript navigation
+  - name: Health
+    description: Service health and readiness checks
+
+paths:
+  /cases/{caseId}/unified-context:
+    get:
+      tags:
+        - Cases
+      summary: Retrieve Unified Case Context
+      operationId: getUnifiedCaseContext
+      description: |
+        Retrieve complete, unified context for an escalated case including:
+        - Policyholder information
+        - Claim details and status
+        - Complete conversation transcript with sentiment markers
+        - Escalation metadata and adjuster assignment
+        - Fraud analysis and risk signals
+        - Extracted data ready for adjuster assessment
+
+        **Response Time:**
+        - From Cache (typical): 500ms (P99)
+        - Uncached (cold start): 2000ms (P99)
+
+        **Auth**: OAuth2 + RBAC (adjuster, supervisor, operations roles)
+        **CORS**: Enabled for adjuster dashboard frontend
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique case identifier
+          example: 770e8400-e29b-41d4-a716-446655440002
+        - name: X-Correlation-ID
+          in: header
+          schema:
+            type: string
+            format: uuid
+          description: Request correlation ID for tracing
+          required: false
+        - name: X-Request-ID
+          in: header
+          schema:
+            type: string
+            format: uuid
+          description: Unique request identifier
+          required: false
+      responses:
+        "200":
+          description: Unified case context retrieved successfully
+          headers:
+            X-Cache:
+              schema:
+                type: string
+                enum:
+                  - HIT
+                  - MISS
+              description: Cache status indicator
+            X-Response-Time-Ms:
+              schema:
+                type: integer
+              description: Response time in milliseconds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnifiedCaseContext"
+              examples:
+                complete_context:
+                  summary: Complete case context with all details
+                  value:
+                    caseId: 770e8400-e29b-41d4-a716-446655440002
+                    policyholder:
+                      id: 660e8400-e29b-41d4-a716-446655440001
+                      name: John Smith
+                      email: john.smith@email.com
+                      phone: "+1-555-0123"
+                      policyId: POL-2024-123456
+                      accountStatus: active
+                    claim:
+                      id: 770e8400-e29b-41d4-a716-446655440002
+                      type: auto-collision
+                      status: pending_assessment
+                      reportedDate: "2026-02-20T10:30:00Z"
+                      incidentDate: "2026-02-20"
+                      incidentLocation:
+                        address: "123 Main St, Springfield, IL 62701"
+                        coordinates:
+                          latitude: 39.7817
+                          longitude: -89.6501
+                      reportedDamageAmount: 8500.00
+                      estimatedRepairCost: 8200.00
+                      coverageType: collision
+                      deductible: 1000
+                    escalationMetadata:
+                      escalationId: 880e8400-e29b-41d4-a716-446655440003
+                      escalationReason: "Customer frustration with response time and complexity"
+                      priority: urgent
+                      assignedAdjuster:
+                        adjusterId: abc123-def456
+                        name: James Smith
+                        specialization: auto-collision-complex
+                        yearsOfExperience: 8
+                      assignmentTime: "2026-02-23T14:31:15Z"
+                      timeToEscalation: 25
+                    conversation:
+                      conversationId: 550e8400-e29b-41d4-a716-446655440000
+                      startedAt: "2026-02-20T14:00:00Z"
+                      messageCount: 18
+                      escalatedAt: "2026-02-23T14:25:00Z"
+                      sentimentTrend: declining
+                      transcript:
+                        - messageId: msg-001
+                          timestamp: "2026-02-20T14:00:15Z"
+                          actor: policyholder
+                          content: "Hi, I have a question about my collision claim"
+                          sentiment: neutral
+                          keyDataPoints: []
+                          marked: false
+                        - messageId: msg-002
+                          timestamp: "2026-02-20T14:00:45Z"
+                          actor: chatbot
+                          content: "I'd be happy to help! Can you provide your claim number?"
+                          sentiment: neutral
+                        - messageId: msg-018
+                          timestamp: "2026-02-23T14:20:30Z"
+                          actor: policyholder
+                          content: "This is unacceptable! I've been waiting 3 days for an update. I need to talk to a real person!"
+                          sentiment: frustrated
+                          keyDataPoints:
+                            - "Waiting 3 days"
+                            - "Wants human contact"
+                          marked: true
+                          markerNotes: "Clear frustration - expect escalation discussion"
+                      extractedData:
+                        incidentDetails:
+                          vehicleYear: 2019
+                          vehicleMake: Honda
+                          vehicleModel: Accord
+                          damageType: front-bumper-hood-headlight
+                          otherPartyLiability: detected
+                        customerConcerns:
+                          mainIssue: "Repair timeline uncertainty"
+                          secondaryIssues:
+                            - "Cost concerns"
+                            - "Communication delays"
+                        supportingDocuments:
+                          photos: 4
+                          police_report: true
+                          medical_reports: false
+                    fraudSignals:
+                      riskLevel: low
+                      overallConfidence: 0.95
+                      indicators: []
+                      assessedAt: "2026-02-23T14:30:00Z"
+                      reviewedBy: fraud-system-v2
+                    adjusterMarkers:
+                      frustrationLevel: high
+                      urgencyFlags:
+                        - "3-day wait with no update"
+                        - "Explicit escalation request"
+                      dataReadiness: complete
+                      readyForAssessment: true
+        "400":
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_case_id:
+                  summary: Invalid case ID format
+                  value:
+                    error: invalid_request
+                    message: "caseId must be a valid UUID"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "401":
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                invalid_token:
+                  value:
+                    error: unauthenticated
+                    message: "JWT signature invalid or expired"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "403":
+          description: Authorization denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                unauthorized_claim_type:
+                  summary: Adjuster not authorized for claim type
+                  value:
+                    error: authorization_denied
+                    message: "Adjuster role not authorized for auto-collision claim types"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+                unauthorized_queue:
+                  summary: Adjuster not assigned to queue
+                  value:
+                    error: authorization_denied
+                    message: "Adjuster not assigned to escalation queue for this case"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "404":
+          description: Case not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                not_found:
+                  value:
+                    error: case_not_found
+                    message: "Case ID does not exist in system"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - bearerAuth: []
+      x-sla:
+        latency_p99_ms_cached: 500
+        latency_p99_ms_uncached: 2000
+        availability_pct: 99.5
+        cache_ttl_seconds: 300
+
+  /cases/{caseId}/unified-context/search:
+    get:
+      tags:
+        - Search
+      summary: Search Conversation Transcript
+      operationId: searchConversationTranscript
+      description: |
+        Full-text search across conversation transcript for a case.
+        Powered by Elasticsearch with real-time indexing.
+
+        **Features:**
+        - Keyword search (AND/OR/NOT operators)
+        - Phrase search ("quoted strings")
+        - Wildcard search (keyword*)
+        - Date range filtering
+        - Results highlighting with context
+
+        **SLA:** 1 second (P99)
+        **Auth**: OAuth2 (adjuster, supervisor roles)
+      parameters:
+        - name: caseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Case identifier
+        - name: search
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 500
+          description: |
+            Search query (supports keywords, phrases, wildcards)
+
+            Examples:
+            - `repair cost`
+            - `"collision incident"`
+            - `deductible*`
+            - `frustrat* OR angry`
+          example: "repair timeline"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Maximum number of results to return
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Pagination offset
+        - name: highlightContext
+          in: query
+          schema:
+            type: boolean
+            default: true
+          description: Include highlighted context around matches
+      responses:
+        "200":
+          description: Search results retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+              examples:
+                search_results:
+                  summary: Search results with matches
+                  value:
+                    query: "repair timeline"
+                    totalResults: 3
+                    limit: 20
+                    offset: 0
+                    results:
+                      - resultId: result-001
+                        messageId: msg-008
+                        timestamp: "2026-02-21T10:15:30Z"
+                        actor: policyholder
+                        content: "When can I expect the repair to be completed?"
+                        sentiment: neutral
+                        relevanceScore: 0.95
+                        highlights:
+                          - "repair"
+                          - "timeline"
+                        context: "...When can I expect the <mark>repair</mark> to be completed? This is urgent for..."
+                      - resultId: result-002
+                        messageId: msg-012
+                        timestamp: "2026-02-22T14:45:00Z"
+                        actor: policyholder
+                        content: "I need to understand the complete repair timeline and costs"
+                        sentiment: negative
+                        relevanceScore: 0.88
+                        highlights:
+                          - "repair"
+                          - "timeline"
+                        context: "...can you clarify the <mark>repair</mark> <mark>timeline</mark> and what costs...?"
+                    processingTimeMs: 250
+        "400":
+          description: Invalid search query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                empty_query:
+                  value:
+                    error: invalid_request
+                    message: "search parameter is required"
+                    traceId: 990e8400-e29b-41d4-a716-446655440004
+        "401":
+          description: Authentication failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Authorization denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Case not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+        - bearerAuth: []
+      x-sla:
+        latency_p99_ms: 1000
+        availability_pct: 99.5
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Service Health Check
+      operationId: healthCheck
+      description: Check if Handoff Service is ready to accept requests
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  dependencies:
+                    type: object
+                    properties:
+                      conversation_log_service:
+                        type: string
+                        enum: [ok, unavailable]
+                      claims_database:
+                        type: string
+                        enum: [ok, unavailable]
+                      cache_layer_redis:
+                        type: string
+                        enum: [ok, unavailable]
+                      elasticsearch:
+                        type: string
+                        enum: [ok, unavailable]
+              examples:
+                healthy:
+                  value:
+                    status: healthy
+                    timestamp: "2026-02-23T14:30:45Z"
+                    dependencies:
+                      conversation_log_service: ok
+                      claims_database: ok
+                      cache_layer_redis: ok
+                      elasticsearch: ok
+        "503":
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [unhealthy]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  reason:
+                    type: string
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness Check
+      operationId: readinessCheck
+      description: Kubernetes-style readiness probe
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Service not ready
+
+components:
+  schemas:
+    UnifiedCaseContext:
+      type: object
+      required:
+        - caseId
+        - policyholder
+        - claim
+        - escalationMetadata
+        - conversation
+        - fraudSignals
+      properties:
+        caseId:
+          type: string
+          format: uuid
+          description: Unique case identifier
+        policyholder:
+          $ref: "#/components/schemas/Policyholder"
+        claim:
+          $ref: "#/components/schemas/ClaimDetails"
+        escalationMetadata:
+          $ref: "#/components/schemas/EscalationMetadata"
+        conversation:
+          $ref: "#/components/schemas/ConversationView"
+        fraudSignals:
+          $ref: "#/components/schemas/FraudAnalysis"
+        adjusterMarkers:
+          $ref: "#/components/schemas/AdjusterMarkers"
+          nullable: true
+
+    Policyholder:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - policyId
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Policyholder user ID
+        name:
+          type: string
+          description: Full name
+        email:
+          type: string
+          format: email
+          description: Email address
+        phone:
+          type: string
+          description: Contact phone number
+        policyId:
+          type: string
+          description: Policy identifier
+        accountStatus:
+          type: string
+          enum:
+            - active
+            - suspended
+            - cancelled
+          description: Policy account status
+        contactPreference:
+          type: string
+          enum:
+            - email
+            - phone
+            - sms
+          nullable: true
+          description: Preferred contact method
+
+    ClaimDetails:
+      type: object
+      required:
+        - id
+        - type
+        - status
+        - reportedDate
+        - incidentDate
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Claim ID
+        type:
+          type: string
+          enum:
+            - auto-collision
+            - property-damage
+            - injury
+          description: Claim type
+        status:
+          type: string
+          enum:
+            - pending_assessment
+            - investigating
+            - approved
+            - denied
+            - paid
+          description: Current claim status
+        reportedDate:
+          type: string
+          format: date-time
+          description: When claim was reported
+        incidentDate:
+          type: string
+          format: date
+          description: Date of incident
+        incidentLocation:
+          type: object
+          properties:
+            address:
+              type: string
+            coordinates:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+        reportedDamageAmount:
+          type: number
+          format: double
+          description: Initial damage estimate
+        estimatedRepairCost:
+          type: number
+          format: double
+          nullable: true
+          description: Revised repair cost estimate
+        actualRepairCost:
+          type: number
+          format: double
+          nullable: true
+          description: Final repair cost (if settled)
+        coverageType:
+          type: string
+          description: Type of coverage applied
+        deductible:
+          type: number
+          format: double
+          nullable: true
+          description: Deductible amount
+
+    EscalationMetadata:
+      type: object
+      required:
+        - escalationId
+        - escalationReason
+        - priority
+        - assignmentTime
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+        escalationReason:
+          type: string
+          description: Why case was escalated
+        priority:
+          type: string
+          enum:
+            - urgent
+            - high
+            - normal
+            - low
+        assignedAdjuster:
+          type: object
+          properties:
+            adjusterId:
+              type: string
+            name:
+              type: string
+            specialization:
+              type: string
+            yearsOfExperience:
+              type: integer
+          nullable: true
+        assignmentTime:
+          type: string
+          format: date-time
+        timeToEscalation:
+          type: integer
+          description: Minutes from report to escalation
+        slaDeadline:
+          type: string
+          format: date-time
+          nullable: true
+          description: SLA response deadline
+
+    ConversationView:
+      type: object
+      required:
+        - conversationId
+        - startedAt
+        - messageCount
+        - transcript
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        messageCount:
+          type: integer
+        escalatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        sentimentTrend:
+          type: string
+          enum:
+            - improving
+            - stable
+            - declining
+          description: Overall sentiment trend
+        transcript:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConversationMessage"
+        extractedData:
+          type: object
+          nullable: true
+          properties:
+            incidentDetails:
+              type: object
+            customerConcerns:
+              type: object
+            supportingDocuments:
+              type: object
+
+    ConversationMessage:
+      type: object
+      required:
+        - messageId
+        - timestamp
+        - actor
+        - content
+      properties:
+        messageId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          enum:
+            - policyholder
+            - chatbot
+            - system
+            - adjuster
+        content:
+          type: string
+        sentiment:
+          type: string
+          enum:
+            - positive
+            - neutral
+            - negative
+            - frustrated
+          nullable: true
+        keyDataPoints:
+          type: array
+          items:
+            type: string
+          description: Extracted key information from message
+        marked:
+          type: boolean
+          description: Whether adjuster has marked this message
+        markerNotes:
+          type: string
+          nullable: true
+          description: Adjuster's notes on importance
+
+    FraudAnalysis:
+      type: object
+      required:
+        - riskLevel
+        - overallConfidence
+        - assessedAt
+      properties:
+        riskLevel:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          description: Overall fraud risk level
+        overallConfidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Confidence score for assessment
+        indicators:
+          type: array
+          items:
+            type: string
+          description: Fraud indicators detected
+        assessedAt:
+          type: string
+          format: date-time
+        reviewedBy:
+          type: string
+          nullable: true
+          description: Fraud detection system/reviewer
+
+    AdjusterMarkers:
+      type: object
+      properties:
+        frustrationLevel:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          description: Overall customer frustration level
+        urgencyFlags:
+          type: array
+          items:
+            type: string
+          description: Key urgency indicators
+        dataReadiness:
+          type: string
+          enum:
+            - incomplete
+            - partial
+            - complete
+          description: Data completeness for assessment
+        readyForAssessment:
+          type: boolean
+          description: Whether sufficient data is available
+
+    SearchResults:
+      type: object
+      required:
+        - query
+        - totalResults
+        - results
+      properties:
+        query:
+          type: string
+          description: The search query executed
+        totalResults:
+          type: integer
+          description: Total number of matching messages
+        limit:
+          type: integer
+          description: Results per page
+        offset:
+          type: integer
+          description: Current offset
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResult"
+        processingTimeMs:
+          type: integer
+          description: Query execution time in milliseconds
+
+    SearchResult:
+      type: object
+      required:
+        - resultId
+        - messageId
+        - timestamp
+        - actor
+        - content
+        - sentiment
+      properties:
+        resultId:
+          type: string
+        messageId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        content:
+          type: string
+        sentiment:
+          type: string
+        relevanceScore:
+          type: number
+          format: double
+          description: Elasticsearch relevance score
+        highlights:
+          type: array
+          items:
+            type: string
+          description: Matched keywords
+        context:
+          type: string
+          description: Message context with highlighted matches
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+        - traceId
+      properties:
+        error:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        traceId:
+          type: string
+          format: uuid
+          description: Request trace ID for debugging
+        details:
+          type: object
+          nullable: true
+          description: Additional error details
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        OAuth2 JWT bearer token
+
+        **Required Scopes:**
+        - `claims:read` - View case information
+        - `conversation:read` - Access conversation transcripts
+
+        **Required Roles:**
+        - `adjuster` - View assigned cases
+        - `supervisor` - View all cases in queue
+        - `operations` - System operations only
+
+        **Token Constraints:**
+        - Algorithm: RS256
+        - Issuer: https://auth.insuranceco.com
+        - Audience: insurance-api
+        - Lifetime: 1 hour
+
+        **Example Header:**
+        ```
+        Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+        ```
+
+security:
+  - bearerAuth: []
+
+x-service-metadata:
+  name: Handoff Service (Adjuster Context Service)
+  version: 1.0.0
+  feature: F2
+  priority: HIGH
+  phase: Phase 2 (Weeks 9-14)
+  depends_on:
+    - F1 (Escalation Service)
+    - ConversationLogService
+    - Claims Database
+  team: Claims Platform
+  slack-channel: "#handoff-service"
+  runbook: https://docs.insuranceco.com/runbooks/handoff-service
+  slo:
+    availability: 99.5%
+    latency_p99_ms_cached: 500
+    latency_p99_ms_uncached: 2000
+    cache_ttl_seconds: 300
+    error_rate: 0.05%
+  infrastructure:
+    cache: Redis (case_context_cache)
+    search: Elasticsearch (conversation full-text index)
+    databases:
+      - PostgreSQL (conversation_events, claims, escalations)
