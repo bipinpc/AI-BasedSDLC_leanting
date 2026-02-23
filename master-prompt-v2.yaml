@@ -1,0 +1,865 @@
+################################################################################
+# MASTER PROMPT V2.0 - SYSTEM ARCHITECTURE SPECIFICATION
+# Insurance Claims – Speak to Human Adjuster
+# Features F1 & F2 → System Architecture Mapping
+################################################################################
+
+version: "2.0"
+date: "2026-02-23"
+use_case: "Insurance Claims – Speak to Human Adjuster"
+status: "approved"
+
+################################################################################
+# FEATURE → SERVICE MAPPING
+################################################################################
+
+mapped_features:
+  F1:
+    name: "Intelligent Escalation & Conversation Handoff Service"
+    maps_to_services:
+      - "EscalationService"
+      - "ConversationLogService"
+    apis:
+      - "POST /api/v1/escalations/evaluate"
+      - "POST /api/v1/escalations/confirm"
+    responsibilities:
+      - "Detect escalation triggers (sentiment, explicit request, system failure)"
+      - "Route to appropriate adjuster queue"
+      - "Publish escalation events"
+      - "Maintain immutable conversation log"
+    phase: "Phase 1 (Weeks 1-8)"
+    priority: "HIGHEST"
+
+  F2:
+    name: "Adjuster Unified Case Display & Context API"
+    maps_to_services:
+      - "HandoffService"
+      - "AdjusterContextService"
+    apis:
+      - "GET /api/v1/cases/{caseId}/unified-context"
+      - "GET /api/v1/cases/{caseId}/unified-context?search=<keyword>"
+    responsibilities:
+      - "Provide unified case view (conversation + claim + escalation metadata)"
+      - "Pre-extract and validate claim data"
+      - "Enable conversation search and navigation"
+      - "Support adjuster markers (frustration, key data, annotations)"
+    depends_on: ["F1"]
+    phase: "Phase 2 (Weeks 9-14)"
+    priority: "HIGH"
+
+################################################################################
+# SECTION 1: FEATURES MAPPING
+################################################################################
+
+features:
+  F1:
+    name: "Intelligent Escalation & Conversation Handoff Service"
+    type: "core-backend-service"
+    priority: "HIGHEST"
+    phase: "Phase 1 (Weeks 1-8)"
+
+    description: |
+      A backend microservice that orchestrates AI-to-human escalation by
+      (1) detecting escalation triggers in real-time via sentiment analysis,
+      (2) capturing complete conversation context with metadata,
+      (3) validating escalation readiness, (4) routing to appropriate adjuster queue,
+      and (5) publishing escalation events for audit and operations visibility.
+
+    user_stories:
+      S1.1:
+        title: "Real-Time Escalation Trigger Detection"
+        actor: "chatbot platform"
+        goal: "evaluate conversation state in real-time"
+        benefit: "escalation logic decoupled from chatbot, testable independently"
+
+      S1.2:
+        title: "Immutable Conversation Capture"
+        actor: "human adjuster"
+        goal: "access complete, unmodified conversation history"
+        benefit: "trust conversation integrity, understand exact user intent"
+
+      S1.3:
+        title: "Escalation Event Publishing"
+        actor: "claims operations team"
+        goal: "receive real-time escalation events"
+        benefit: "monitor queue status, detect bottlenecks, trigger SLA tracking"
+
+      S1.4:
+        title: "Adjuster Queue Routing"
+        actor: "escalation service"
+        goal: "determine correct adjuster queue by claim complexity"
+        benefit: "reach most qualified adjuster without manual routing"
+
+      S1.5:
+        title: "Security & Authorization"
+        actor: "compliance officer"
+        goal: "enforce role-based access controls"
+        benefit: "only authorized adjusters access escalated conversations"
+
+    rice_scoring:
+      reach: "80-90%"
+      impact: "High (significant improvement)"
+      confidence: "85%"
+      effort: "6-8 sprints"
+      priority_score: "HIGHEST"
+
+  F2:
+    name: "Adjuster Unified Case Display & Context API"
+    type: "core-backend-api"
+    priority: "HIGH"
+    phase: "Phase 2 (Weeks 9-14)"
+    depends_on: ["F1"]
+
+    description: |
+      A backend service and API design providing human adjusters unified,
+      real-time visibility into escalated cases with complete conversation history,
+      pre-extracted claim data, system insights, and escalation metadata.
+
+    user_stories:
+      S2.1:
+        title: "Unified Case Context Retrieval"
+        actor: "human adjuster"
+        goal: "request case context via single API call"
+        benefit: "receive conversation history, claim data, escalation metadata without multiple queries"
+
+      S2.2:
+        title: "Conversation Context with Adjuster Markers"
+        actor: "human adjuster"
+        goal: "see transcript marked with frustration, key data, annotations"
+        benefit: "quickly understand conversation inflection points and sentiment"
+
+      S2.3:
+        title: "Claim Data Pre-Population"
+        actor: "human adjuster"
+        goal: "have claim data extracted and auto-filled"
+        benefit: "avoid redundant data entry, focus on assessment"
+
+      S2.4:
+        title: "Escalation Metadata & Priority Signals"
+        actor: "human adjuster"
+        goal: "see why case was escalated and its priority"
+        benefit: "efficiently sequence work, address highest-priority cases first"
+
+      S2.5:
+        title: "Conversation Search & Navigation"
+        actor: "human adjuster"
+        goal: "full-text search across conversation transcript"
+        benefit: "quickly locate relevant context without manual scrolling"
+
+    rice_scoring:
+      reach: "90%+"
+      impact: "High (significant improvement)"
+      confidence: "80%"
+      effort: "5-6 sprints"
+      priority_score: "HIGH"
+
+################################################################################
+# SECTION 2: SYSTEM ARCHITECTURE
+################################################################################
+
+architecture:
+  pattern: "Cloud-Native Microservices with Event-Driven Integration"
+
+  principles:
+    - "SOLID: Single Responsibility, dependency inversion"
+    - "DRY: No duplication, reusable services"
+    - "Stateless services for horizontal scaling"
+    - "Event-sourcing for immutability and auditability"
+    - "CQRS for separation of read/write concerns"
+
+  # ============================================================================
+  # MICROSERVICES LAYER
+  # ============================================================================
+
+  services:
+    escalation_service:
+      name: "Escalation Service"
+      type: "microservice"
+      maps_to_feature: "F1"
+
+      responsibility: |
+        Determine if conversation should escalate and route to appropriate queue.
+        Single Responsibility: Evaluate escalation triggers and route.
+
+      operations:
+        - name: "evaluate-escalation"
+          method: "POST /api/v1/escalations/evaluate"
+          input:
+            - conversationId: "UUID"
+            - userId: "UUID"
+            - claimType: "string"
+            - conversationState: "ConversationState object"
+          output:
+            - escalationId: "UUID"
+            - shouldEscalate: "boolean"
+            - triggers: "array of trigger objects"
+            - recommendedQueue: "queue object"
+            - priority: "enum (urgent|high|normal|low)"
+          timeout: "2 seconds"
+
+        - name: "confirm-escalation"
+          method: "POST /api/v1/escalations/confirm"
+          input:
+            - escalationId: "UUID"
+            - adjusterAssignment: "string"
+            - timestamp: "ISO-8601"
+          output:
+            - escalationId: "UUID"
+            - status: "enum (routed|assigned|acknowledged)"
+            - event: "EscalationEvent object"
+
+      dependencies:
+        internal:
+          - conversation_log_service: "read conversation history"
+          - claims_database_service: "read claim metadata"
+          - fraud_detection_service: "optional fraud scoring"
+        external:
+          - sentiment_analysis_model: "classify sentiment"
+          - adjuster_availability_service: "check adjuster status"
+          - message_broker: "publish escalation events"
+
+      scaling:
+        type: "horizontal"
+        load_balancer: "round-robin"
+        instances: "3-10 (auto-scale on queue depth)"
+
+      sla:
+        latency_p99: "2 seconds"
+        availability: "99.9%"
+
+    adjuster_context_service:
+      name: "Adjuster Context Service"
+      type: "microservice"
+      maps_to_feature: "F2"
+
+      responsibility: |
+        Provide unified, read-optimized view of escalated case.
+        Single Responsibility: Aggregate and serve case context.
+
+      operations:
+        - name: "get-unified-context"
+          method: "GET /api/v1/cases/{caseId}/unified-context"
+          input:
+            - caseId: "UUID"
+            - adjuster_token: "JWT"
+          output:
+            - caseId: "UUID"
+            - policyholder: "Policyholder object"
+            - claim: "Claim object"
+            - escalationMetadata: "EscalationMetadata object"
+            - conversation: "ConversationView object"
+            - fraudSignals: "FraudAnalysis object"
+          timeout: "500ms (from cache)"
+
+        - name: "search-conversation"
+          method: "GET /api/v1/cases/{caseId}/unified-context?search=<keyword>"
+          input:
+            - caseId: "UUID"
+            - search: "string"
+          output:
+            - results: "array of SearchResult objects"
+          timeout: "1 second"
+
+      dependencies:
+        internal:
+          - conversation_log_service: "read conversation transcript"
+          - claims_database_service: "read claim object"
+          - fraud_detection_service: "read fraud assessment"
+        external:
+          - cache_layer: "Redis (5-minute TTL)"
+          - search_engine: "Elasticsearch (full-text index)"
+
+      scaling:
+        type: "horizontal"
+        load_balancer: "round-robin"
+        instances: "2-6 (auto-scale on API request rate)"
+
+      caching_strategy:
+        read_optimized_view: "true"
+        ttl_seconds: 300
+        invalidation: "event-driven on conversation update"
+
+      sla:
+        latency_p99: "500ms (from cache)"
+        latency_p99_uncached: "2 seconds"
+        availability: "99.5%"
+
+    conversation_log_service:
+      name: "Conversation Log Service"
+      type: "microservice"
+      maps_to_feature: "F1 (core)"
+
+      responsibility: |
+        Maintain immutable, append-only record of all conversations.
+        Single Responsibility: Event sourcing and immutable storage.
+
+      operations:
+        - name: "write-conversation-event"
+          method: "POST /api/v1/conversations/{id}/events"
+          input:
+            - conversationId: "UUID"
+            - eventType: "enum (message|analysis|escalation)"
+            - timestamp: "ISO-8601"
+            - actor: "enum (policyholder|chatbot|system)"
+            - content: "string"
+            - metadata: "optional JSONB"
+          output:
+            - eventId: "UUID"
+            - hash: "SHA-256"
+            - timestamp: "ISO-8601"
+          storage: "Event Store (immutable)"
+
+        - name: "read-conversation-transcript"
+          method: "GET /api/v1/conversations/{id}/transcript"
+          input:
+            - conversationId: "UUID"
+          output:
+            - transcript: "array of ConversationEvent objects"
+          storage: "Snapshot (optimized for read)"
+
+      dependencies:
+        external:
+          - event_store_database: "PostgreSQL with immutable constraints"
+          - snapshot_cache: "Redis"
+
+      storage_pattern:
+        type: "Event Sourcing"
+        immutability: "guaranteed"
+        audit_trail: "complete"
+        replay: "supported"
+
+    # ========================================================================
+    # SUPPORTING SERVICES & INFRASTRUCTURE
+    # ========================================================================
+
+    api_gateway:
+      name: "API Gateway"
+      type: "infrastructure"
+      responsibilities:
+        - "OAuth2 token validation"
+        - "JWT signature verification"
+        - "Rate limiting"
+        - "Request routing to microservices"
+        - "Response aggregation"
+        - "Error handling"
+
+      routes:
+        - path: "/api/v1/escalations/**"
+          service: "escalation_service"
+        - path: "/api/v1/cases/**"
+          service: "adjuster_context_service"
+        - path: "/api/v1/conversations/**"
+          service: "conversation_log_service"
+
+      sla:
+        latency_p99: "100ms"
+        availability: "99.99%"
+
+    message_broker:
+      name: "Message Broker (Event Bus)"
+      type: "infrastructure"
+      technology: "Kafka"
+
+      topics:
+        - name: "escalation.initiated"
+          partition_key: "userId"
+          retention_days: 30
+          subscribers: ["operations_dashboard", "sla_tracker", "audit_logger"]
+
+        - name: "escalation.assigned"
+          partition_key: "adjusterId"
+          retention_days: 30
+          subscribers: ["email_notifier", "operations_dashboard"]
+
+        - name: "escalation.acknowledged"
+          partition_key: "escalationId"
+          retention_days: 30
+          subscribers: ["sla_tracker", "audit_logger"]
+
+        - name: "conversation.updated"
+          partition_key: "conversationId"
+          retention_days: 90
+          subscribers: ["adjuster_context_service", "search_indexer"]
+
+        - name: "dead-letter"
+          partition_key: "none"
+          retention_days: 180
+          subscribers: ["operations_alerts"]
+
+      guarantees:
+        - "at-least-once delivery"
+        - "ordered per partition"
+        - "offset management"
+
+    cache_layer:
+      name: "Cache Layer"
+      type: "infrastructure"
+      technology: "Redis"
+
+      caches:
+        - name: "case_context_cache"
+          key: "case:{caseId}"
+          ttl: "300 seconds"
+          invalidation: "on escalation event or case update"
+
+        - name: "adjuster_assignments_cache"
+          key: "adjuster:{adjusterId}:assignments"
+          ttl: "60 seconds"
+          invalidation: "on assignment change"
+
+        - name: "conversation_snapshot_cache"
+          key: "conversation:{conversationId}:snapshot"
+          ttl: "600 seconds"
+          invalidation: "on conversation update"
+
+      strategy: "cache-aside"
+      miss_handling: "query data store, populate cache"
+
+    search_engine:
+      name: "Full-Text Search"
+      type: "infrastructure"
+      technology: "Elasticsearch"
+
+      indices:
+        - name: "conversations"
+          fields: ["conversationId", "userId", "messages", "analysis"]
+          refresh_interval: "1s"
+
+        - name: "claims"
+          fields: ["claimId", "policyId", "claimType", "description"]
+          refresh_interval: "5s"
+
+      queries:
+        - "search conversation by keyword"
+        - "search by sentiment trend"
+        - "search by claim type and status"
+
+################################################################################
+# SECTION 3: DATA MODELS
+################################################################################
+
+data_models:
+  conversation_event:
+    table: "conversation_events"
+    type: "Event Store (immutable)"
+    fields:
+      - eventId: "UUID PRIMARY KEY"
+      - conversationId: "UUID"
+      - eventType: "ENUM (message|analysis|escalation)"
+      - timestamp: "TIMESTAMP"
+      - actor: "ENUM (policyholder|chatbot|system)"
+      - content: "TEXT"
+      - contentHash: "VARCHAR(64) SHA-256"
+      - metadata: "JSONB"
+      - createdAt: "TIMESTAMP"
+      - createdBy: "VARCHAR(255)"
+    constraints:
+      - "UNIQUE (eventId, contentHash) - immutability guarantee"
+      - "INDEX idx_conversation_id (conversationId)"
+      - "INDEX idx_timestamp (timestamp)"
+
+  claim:
+    table: "claims"
+    type: "Transactional"
+    fields:
+      - claimId: "UUID PRIMARY KEY"
+      - policyId: "VARCHAR(255)"
+      - userId: "UUID"
+      - claimType: "ENUM (auto_collision, property_damage, injury)"
+      - reportedDate: "TIMESTAMP"
+      - incidentDate: "DATE"
+      - incidentLocation: "JSONB"
+      - reportedDamageAmount: "DECIMAL(10,2)"
+      - coverageType: "VARCHAR(100)"
+      - status: "ENUM (pending_assessment, investigating, approved, denied, paid)"
+      - escalationId: "UUID (FK)"
+      - assignedAdjusterId: "UUID"
+      - createdAt: "TIMESTAMP"
+      - updatedAt: "TIMESTAMP"
+    indexes:
+      - "INDEX idx_user_id (userId)"
+      - "INDEX idx_policy_id (policyId)"
+      - "INDEX idx_status (status)"
+
+  escalation:
+    table: "escalations"
+    type: "Transactional"
+    fields:
+      - escalationId: "UUID PRIMARY KEY"
+      - claimId: "UUID FK"
+      - userId: "UUID"
+      - conversationId: "UUID"
+      - triggerType: "ENUM (explicit_request, sentiment_detected, system_failure, fraud_indicator)"
+      - triggerConfidence: "DECIMAL(3,2)"
+      - escalationTime: "TIMESTAMP"
+      - assignedQueue: "VARCHAR(255)"
+      - assignedAdjusterId: "UUID"
+      - assignmentTime: "TIMESTAMP"
+      - acknowledgedTime: "TIMESTAMP"
+      - status: "ENUM (initiated, routed, assigned, acknowledged, completed, failed)"
+      - priority: "ENUM (urgent, high, normal, low)"
+      - createdAt: "TIMESTAMP"
+      - updatedAt: "TIMESTAMP"
+    indexes:
+      - "INDEX idx_user_id (userId)"
+      - "INDEX idx_claim_id (claimId)"
+      - "INDEX idx_status (status)"
+      - "INDEX idx_assigned_adjuster (assignedAdjusterId)"
+
+################################################################################
+# SECTION 4: API CONTRACTS
+################################################################################
+
+api_contracts:
+  escalation_evaluate:
+    endpoint: "POST /api/v1/escalations/evaluate"
+    auth: "OAuth2 Bearer Token (service-to-service)"
+    timeout: "2000ms"
+
+    request:
+      conversationId: "UUID"
+      userId: "UUID"
+      claimType: "string (auto-collision|property-damage|injury)"
+      claimId: "UUID"
+      conversationState:
+        messageCount: "integer"
+        sentimentHistory: "array of (positive|neutral|negative|frustrated)"
+        lastMessage: "string"
+        explicitEscalationRequest: "boolean"
+        unrecognizedIntents: "integer"
+
+    response_200:
+      escalationId: "UUID"
+      shouldEscalate: "boolean"
+      triggers:
+        - type: "string (explicit_request|sentiment_negative|system_failure)"
+          confidence: "decimal (0-1.0)"
+      recommendedQueue:
+        queueId: "string"
+        specialization: "string"
+        currentWaitMinutes: "integer"
+      priority: "enum (urgent|high|normal|low)"
+      traceId: "UUID"
+      timestamp: "ISO-8601"
+
+    response_400:
+      error: "string"
+      message: "string"
+      traceId: "UUID"
+
+    response_401:
+      error: "invalid_token"
+      message: "JWT signature invalid"
+      traceId: "UUID"
+
+  case_unified_context:
+    endpoint: "GET /api/v1/cases/{caseId}/unified-context"
+    auth: "OAuth2 Bearer Token + RBAC check"
+    timeout: "500ms (cached) | 2000ms (uncached)"
+
+    request:
+      caseId: "UUID (path parameter)"
+      headers:
+        Authorization: "Bearer <adjuster-token>"
+        X-Correlation-ID: "UUID"
+
+    response_200:
+      caseId: "UUID"
+      policyholder:
+        id: "UUID"
+        name: "string"
+        email: "string"
+        phone: "string"
+        policyId: "string"
+      claim:
+        id: "UUID"
+        type: "string"
+        reportedDate: "ISO-8601"
+        incidentDate: "ISO-8601"
+        location: "object"
+        reportedDamageAmount: "decimal"
+        coverageType: "string"
+        status: "string"
+      escalationMetadata:
+        escalationId: "UUID"
+        escalationReason: "string"
+        priority: "enum (urgent|high|normal|low)"
+        assignedAdjuster: "UUID"
+        assignmentTime: "ISO-8601"
+        timeToEscalation: "integer (minutes)"
+      conversation:
+        conversationId: "UUID"
+        startedAt: "ISO-8601"
+        messageCount: "integer"
+        escalatedAt: "ISO-8601"
+        transcript: "array of ConversationMessage objects"
+        sentimentTrend: "string (improving|stable|declining)"
+        extractedData: "object of extracted fields"
+      fraudSignals:
+        riskLevel: "enum (low|medium|high)"
+        indicators: "array of strings"
+        assessedAt: "ISO-8601"
+
+    response_403:
+      error: "authorization_denied"
+      message: "Adjuster role not authorized for claim type"
+      traceId: "UUID"
+
+    response_404:
+      error: "case_not_found"
+      message: "Case ID does not exist"
+      traceId: "UUID"
+
+################################################################################
+# SECTION 5: SECURITY & COMPLIANCE
+################################################################################
+
+security:
+  authentication:
+    method: "OAuth2 + JWT"
+    token_lifetime: "1 hour"
+    refresh_token_lifetime: "7 days"
+    signature_algorithm: "RS256"
+    validation_point: "API Gateway"
+
+  authorization:
+    method: "Role-Based Access Control (RBAC)"
+    roles:
+      - "adjuster"
+      - "supervisor"
+      - "operations"
+      - "system_service"
+    enforcement:
+      - "API Gateway level"
+      - "Service level"
+      - "Database level"
+
+  audit_logging:
+    events:
+      - "escalation.initiated"
+      - "escalation.assigned"
+      - "conversation.read"
+      - "authorization.denied"
+    fields_logged:
+      - "timestamp"
+      - "actor (userId or service)"
+      - "action"
+      - "resource (caseId, escalationId)"
+      - "result (success|failure)"
+      - "trace_id"
+    retention: "2 years"
+    immutability: "guaranteed (append-only)"
+
+  data_privacy:
+    pii_handling: "Field-level encryption at rest"
+    gdpr_compliance: "Right to deletion, data portability"
+    ccpa_compliance: "Consent tracking, opt-out support"
+    audit_scope: "No PII in audit logs (masked)"
+
+################################################################################
+# SECTION 6: DEPLOYMENT & OPERATIONS
+################################################################################
+
+deployment:
+  phases:
+    phase_1:
+      name: "Escalation & Handoff Service (MVP)"
+      duration: "Weeks 1-8"
+      features: ["F1 (core)", "F1 (supporting infrastructure)"]
+      deliverables:
+        - "Escalation Service API (production-ready)"
+        - "Conversation Log Service (immutable records)"
+        - "Event publishing (Kafka topics)"
+        - "Audit logging infrastructure"
+        - "API Gateway + Auth layer"
+      success_criteria:
+        - "Escalation API latency < 2 seconds"
+        - "Zero escalation data loss"
+        - "100% audit trail completeness"
+
+    phase_2:
+      name: "Adjuster Context API & Dashboard"
+      duration: "Weeks 9-14"
+      features: ["F2"]
+      deliverables:
+        - "Unified Case Context API (production-ready)"
+        - "Read-optimized caching layer"
+        - "Adjuster dashboard integration"
+        - "Full-text search indexing"
+      success_criteria:
+        - "Context API latency < 500ms (cached)"
+        - "Adjuster can view complete case in < 3 seconds"
+        - "Search functionality tested with realistic data"
+
+  ci_cd:
+    platform: "GitHub Actions"
+    pipelines:
+      - name: "test"
+        triggers: ["pull_request"]
+        stages:
+          - "lint"
+          - "unit-tests"
+          - "integration-tests"
+
+      - name: "build"
+        triggers: ["push to main"]
+        stages:
+          - "build-docker-images"
+          - "push-to-registry"
+
+      - name: "deploy"
+        triggers: ["release tag"]
+        stages:
+          - "deploy-to-staging"
+          - "smoke-tests"
+          - "deploy-to-production"
+
+################################################################################
+# SECTION 7: MONITORING & OBSERVABILITY
+################################################################################
+
+monitoring:
+  metrics:
+    escalation_service:
+      - "escalation_api_latency_p99"
+      - "escalation_evaluation_accuracy"
+      - "escalation_event_publish_success_rate"
+      - "adjuster_queue_assignment_distribution"
+      - "service_availability_percent"
+
+    adjuster_context_service:
+      - "context_api_latency_p99"
+      - "cache_hit_ratio"
+      - "search_query_latency"
+      - "context_assembly_time"
+      - "authorization_success_rate"
+
+    system_level:
+      - "escalation_rate_by_trigger_type"
+      - "escalation_to_resolution_time"
+      - "adjuster_handle_time"
+      - "escalation_accuracy (false positive rate)"
+      - "system_availability_percent"
+
+  alerts:
+    - "escalation_api_latency > 2 seconds"
+    - "event_publish_failure_rate > 1%"
+    - "cache_hit_ratio < 70%"
+    - "authorization_denial_spike"
+    - "dead_letter_queue_size > 1000"
+
+################################################################################
+# SECTION 8: GOVERNANCE & VERSIONING
+################################################################################
+
+governance:
+  feature_branching:
+    strategy: "GitHub Flow"
+    branches:
+      - main: "production-approved features"
+      - develop: "integration/staging"
+      - "feature/*": "new feature development"
+      - "hotfix/*": "urgent production fixes"
+
+  version_control:
+    format: "semantic.major.minor.patch"
+    examples:
+      - "1.0.0 - Initial release"
+      - "1.1.0 - New feature added"
+      - "1.0.1 - Bug fix patch"
+      - "2.0.0 - Breaking change"
+
+  code_review:
+    approval_required:
+      - main: "2 approvals"
+      - develop: "1 approval"
+    checklist:
+      - "Code follows SOLID principles"
+      - "No duplication (DRY)"
+      - "Minimal scope (YAGNI)"
+      - "Clear and simple (KISS)"
+      - "Security review passed"
+      - "Tests included"
+
+################################################################################
+# SECTION 9: CRITICAL SUCCESS FACTORS
+################################################################################
+
+success_criteria:
+  technical:
+    - "Escalation API: latency < 2 seconds, availability > 99.9%"
+    - "Zero escalation data loss (immutable log)"
+    - "100% audit trail completeness"
+    - "Context API: latency < 500ms from cache"
+    - "Horizontal scaling operational"
+
+  user_experience:
+    - "Zero information repetition (conversation transferred)"
+    - "Escalation feels professional, not failure"
+    - "Adjuster has complete context immediately"
+    - "NPS improvement: +15 points"
+    - "Adjuster handle time reduction: -20%"
+
+  business:
+    - "Escalation success rate > 95%"
+    - "Adjuster satisfaction with context quality > 4/5"
+    - "Repeat escalation rate < 5%"
+    - "Operational efficiency gain measurable"
+
+################################################################################
+# SECTION 10: RISK MANAGEMENT
+################################################################################
+
+risks:
+  risk_1:
+    title: "Escalation API Latency > 2 seconds"
+    severity: "HIGH"
+    probability: "MEDIUM"
+    mitigation:
+      - "Load testing during Phase 1"
+      - "Database query optimization"
+      - "Caching strategy review"
+      - "Circuit breaker patterns"
+
+  risk_2:
+    title: "Data Loss During Escalation Handoff"
+    severity: "CRITICAL"
+    probability: "LOW"
+    mitigation:
+      - "Immutable event log (SHA-256 hash)"
+      - "Transaction validation"
+      - "Redundant storage"
+      - "Regular backup verification"
+
+  risk_3:
+    title: "Unauthorized Escalation Viewing"
+    severity: "HIGH"
+    probability: "LOW"
+    mitigation:
+      - "RBAC enforcement at API layer"
+      - "JWT validation at gateway"
+      - "Audit logging all accesses"
+      - "Regular security audits"
+
+  risk_4:
+    title: "Prompt Logic Duplication"
+    severity: "MEDIUM"
+    probability: "MEDIUM"
+    mitigation:
+      - "DRY checks in PR reviews"
+      - "Automated duplication detection"
+      - "Centralized prompt library"
+      - "Shared schemas and examples"
+
+################################################################################
+# END OF MASTER PROMPT V2.0
+################################################################################
+
+metadata:
+  created_date: "2026-02-23"
+  last_updated: "2026-02-23"
+  version: "2.0"
+  owner: "Architecture Team"
+  status: "approved_for_implementation"
+  review_schedule: "Bi-weekly or upon feature changes"
+  next_review: "Week 9 (Phase 1 completion)"
